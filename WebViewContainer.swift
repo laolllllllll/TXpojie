@@ -11,15 +11,21 @@ struct WebViewContainer: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
 
-        // 注入 hls.js 劫持脚本，页面一开始加载就生效
+        // 注入 hls.js 劫持脚本 + 强制 HTML 渲染器
         let hook = WKUserScript(source: VideoExtractor.hookScript,
                                 injectionTime: .atDocumentStart,
                                 forMainFrameOnly: false)
         config.userContentController.addUserScript(hook)
+        let rendererForce = WKUserScript(source: VideoExtractor.rendererForceScript,
+                                         injectionTime: .atDocumentStart,
+                                         forMainFrameOnly: false)
+        config.userContentController.addUserScript(rendererForce)
 
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.navigationDelegate = context.coordinator
         wv.uiDelegate = context.coordinator
+        // 伪装桌面 Chrome，让站点按桌面（能跑的）版本渲染
+        wv.customUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         model.webView = wv
         wv.load(URLRequest(url: WebModel.entryURL))
         return wv
