@@ -1,0 +1,49 @@
+import Foundation
+
+enum VideoExtractor {
+    /// documentStart 注入：劫持 hls.js 的 loadSource，记录 m3u8 地址
+    static let hookScript = """
+    (function(){
+      var timer = setInterval(function(){
+        if (window.Hls && !Hls.prototype.__hooked) {
+          Hls.prototype.__hooked = true;
+          var orig = Hls.prototype.loadSource;
+          Hls.prototype.loadSource = function(url){
+            window.__capturedM3u8 = url;
+            try { window.webkit.messageHandlers.video.postMessage(url); } catch(e){}
+            return orig.apply(this, arguments);
+          };
+        }
+        if (window.__capturedM3u8) { clearInterval(timer); }
+      }, 300);
+    })();
+    """
+
+    /// 点击悬浮窗时执行的提取脚本
+    static let js = """
+    (function(){
+      var out = [];
+      function push(s){
+        if (s && typeof s === 'string' && s.indexOf('http') === 0 && out.indexOf(s) < 0) {
+          out.push(s);
+        }
+      }
+      if (window.__capturedM3u8) push(window.__capturedM3u8);
+      if (window.hls && window.hls.url) push(window.hls.url);
+      var vids = document.querySelectorAll('video');
+      for (var i = 0; i < vids.length; i++) {
+        var v = vids[i];
+        push(v.currentSrc);
+        push(v.src);
+        var srcs = v.querySelectorAll('source');
+        for (var j = 0; j < srcs.length; j++) push(srcs[j].src);
+      }
+      var all = document.querySelectorAll('*');
+      for (var k = 0; k < all.length; k++) {
+        var a = all[k].getAttribute('src') || all[k].getAttribute('data-src') || '';
+        if (a.indexOf('m3u8') > 0) push(a);
+      }
+      return out.length ? out[0] : '';
+    })();
+    """
+}
