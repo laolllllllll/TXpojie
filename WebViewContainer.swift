@@ -20,7 +20,6 @@ struct WebViewContainer: UIViewRepresentable {
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.navigationDelegate = context.coordinator
         wv.uiDelegate = context.coordinator
-        wv.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
         model.webView = wv
         wv.load(URLRequest(url: WebModel.entryURL))
         return wv
@@ -30,6 +29,7 @@ struct WebViewContainer: UIViewRepresentable {
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         let parent: WebViewContainer
+        var retryCount = 0
         init(_ p: WebViewContainer) { parent = p }
 
         func webView(_ webView: WKWebView,
@@ -47,6 +47,20 @@ struct WebViewContainer: UIViewRepresentable {
                 webView.load(URLRequest(url: url))
             }
             return nil
+        }
+
+        // 白屏检测：加载完成后 6 秒查一次，Flutter 没渲染出来就重载，最多 3 次
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+                let js = "document.querySelector('flutter-view, flt-glass-pane, video') !== null || document.body.innerText.trim().length > 2"
+                webView.evaluateJavaScript(js) { result, _ in
+                    let rendered = (result as? Bool) ?? true
+                    if !rendered && self.retryCount < 3 {
+                        self.retryCount += 1
+                        webView.reload()
+                    }
+                }
+            }
         }
     }
 }
