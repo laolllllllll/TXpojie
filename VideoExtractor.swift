@@ -1,10 +1,15 @@
 import Foundation
 
 enum VideoExtractor {
-    /// documentStart 注入：捕获 JS 报错、loader 生命周期、fetch/XHR 失败（调试用）
+    /// documentStart 注入：捕获 JS 报错、loader 生命周期、全部 fetch/XHR、路由 hash、DOM 尺寸（调试用）
     static let debugScript = """
     (function(){
-      function post(msg){ try { window.webkit.messageHandlers.debug.postMessage(String(msg)); } catch(e){} }
+      var count = 0;
+      function post(msg){
+        if (count > 400) return;
+        count++;
+        try { window.webkit.messageHandlers.debug.postMessage(String(msg)); } catch(e){}
+      }
       window.addEventListener('error', function(e){
         post('[error] ' + e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||0));
       });
@@ -16,6 +21,9 @@ enum VideoExtractor {
       console.log = function(){ post('[log] ' + Array.prototype.slice.call(arguments).join(' ')); oc.apply(console, arguments); };
       console.error = function(){ post('[err] ' + Array.prototype.slice.call(arguments).join(' ')); oe.apply(console, arguments); };
       console.warn = function(){ post('[warn] ' + Array.prototype.slice.call(arguments).join(' ')); ow.apply(console, arguments); };
+
+      // 路由 hash 变化
+      window.addEventListener('hashchange', function(){ post('[hash] ' + location.hash); });
 
       // 追踪 flutter loader 的 load() 结果
       var loaderTimer = setInterval(function(){
@@ -36,28 +44,46 @@ enum VideoExtractor {
         } catch(e){}
       }, 20);
 
-      // fetch 失败
+      // 记录全部 fetch
       try {
         var of = window.fetch;
-        window.fetch = function(){
-          var args = arguments;
-          return of.apply(this, args).then(function(r){
-            if (!r.ok) post('[fetch] ' + r.status + ' ' + (r.url || ''));
+        window.fetch = function(input, init){
+          var url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+          post('[fetch->] ' + ((init && init.method) ? init.method : 'GET') + ' ' + url);
+          return of.apply(this, arguments).then(function(r){
+            post('[fetch<-] ' + r.status + ' ' + url);
             return r;
-          }, function(e){ post('[fetch-err] ' + (e && e.message ? e.message : e) + ' ' + (args[0] || '')); throw e; });
+          }, function(e){ post('[fetch-err] ' + (e && e.message ? e.message : e) + ' ' + url); throw e; });
         };
       } catch(e){}
 
-      // xhr 失败
+      // 记录全部 xhr
       try {
         var oo = XMLHttpRequest.prototype.open;
-        XMLHttpRequest.prototype.open = function(){
-          var u = arguments[1];
-          this.addEventListener('load', function(){ if (this.status >= 400) post('[xhr] ' + this.status + ' ' + u); });
-          this.addEventListener('error', function(){ post('[xhr-err] ' + u); });
+        XMLHttpRequest.prototype.open = function(method, url){
+          var u = url;
+          this.addEventListener('load', function(){ post('[xhr<-] ' + this.status + ' ' + method + ' ' + u); });
+          this.addEventListener('error', function(){ post('[xhr-err] ' + method + ' ' + u); });
           return oo.apply(this, arguments);
         };
       } catch(e){}
+
+      // DOM 探针
+      var probeTimes = [3000, 8000, 15000];
+      probeTimes.forEach(function(t){
+        setTimeout(function(){
+          try {
+            var fv = document.querySelector('flutter-view');
+            var r = fv ? fv.getBoundingClientRect() : null;
+            var pane = document.querySelector('flt-glass-pane');
+            var pr = pane ? pane.getBoundingClientRect() : null;
+            post('[probe ' + t + '] fv=' + (r ? Math.round(r.width)+'x'+Math.round(r.height) : 'null')
+               + ' pane=' + (pr ? Math.round(pr.width)+'x'+Math.round(pr.height) : 'null')
+               + ' hash=' + location.hash
+               + ' bodyLen=' + document.body.innerHTML.length);
+          } catch(e){ post('[probe-err] ' + e.message); }
+        }, t);
+      });
 
       post('[boot] injected, ready=' + document.readyState);
     })();
