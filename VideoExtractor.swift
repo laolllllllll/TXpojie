@@ -1,6 +1,15 @@
 import Foundation
 
 enum VideoExtractor {
+    /// documentStart 注入：干掉 serviceWorker，逼 Flutter 直接加载 main.dart.js（WKWebView 的 SW ready 不触发导致白屏）
+    static let serviceWorkerKillScript = """
+    (function(){
+      try { Object.defineProperty(navigator, 'serviceWorker', { value: undefined, configurable: true }); } catch(e) {}
+      try { Object.defineProperty(Navigator.prototype, 'serviceWorker', { get: function(){ return undefined; }, configurable: true }); } catch(e) {}
+      try { Object.defineProperty(window, 'serviceWorker', { value: undefined, configurable: true }); } catch(e) {}
+    })();
+    """
+
     /// documentStart 注入：强制 Flutter 用 HTML 渲染器，绕开 CanvasKit 在 WKWebView 的白屏
     static let rendererForceScript = """
     (function(){
