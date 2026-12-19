@@ -11,7 +11,11 @@ struct WebViewContainer: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
 
-        // 注入 hls.js 劫持脚本 + 强制 HTML 渲染器
+        // 注入脚本：干掉 serviceWorker（治白屏）+ 强制 HTML 渲染器 + hls 劫持
+        let swKill = WKUserScript(source: VideoExtractor.serviceWorkerKillScript,
+                                  injectionTime: .atDocumentStart,
+                                  forMainFrameOnly: false)
+        config.userContentController.addUserScript(swKill)
         let hook = WKUserScript(source: VideoExtractor.hookScript,
                                 injectionTime: .atDocumentStart,
                                 forMainFrameOnly: false)
@@ -24,8 +28,8 @@ struct WebViewContainer: UIViewRepresentable {
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.navigationDelegate = context.coordinator
         wv.uiDelegate = context.coordinator
-        // 伪装桌面 Chrome，让站点按桌面（能跑的）版本渲染
-        wv.customUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+        // 伪装 iPhone Safari UA（和能正常打开的 WebClip 一致），避开站点对内置 WebView 的识别
+        wv.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
         model.webView = wv
         wv.load(URLRequest(url: WebModel.entryURL))
         return wv
