@@ -1,6 +1,30 @@
 import Foundation
 
 enum VideoExtractor {
+    /// documentStart 注入：强制 Flutter 用 HTML 渲染器，绕开 CanvasKit 在 WKWebView 的白屏
+    static let rendererForceScript = """
+    (function(){
+      var patched = false;
+      function force(){
+        if (patched) return;
+        try {
+          if (window._flutter && window._flutter.loader && window._flutter.loader.load) {
+            var orig = window._flutter.loader.load;
+            window._flutter.loader.load = function(opts){
+              opts = opts || {};
+              opts.config = opts.config || {};
+              opts.config.renderer = 'html';
+              return orig.call(window._flutter.loader, opts);
+            };
+            patched = true;
+          }
+        } catch(e){}
+      }
+      force();
+      setInterval(force, 40);
+    })();
+    """
+
     /// documentStart 注入：劫持 hls.js 的 loadSource，记录 m3u8 地址
     static let hookScript = """
     (function(){
