@@ -25,6 +25,10 @@ struct WebViewContainer: UIViewRepresentable {
                                          injectionTime: .atDocumentStart,
                                          forMainFrameOnly: false)
         config.userContentController.addUserScript(rendererForce)
+        let mimic = WKUserScript(source: VideoExtractor.mimicScript,
+                                 injectionTime: .atDocumentStart,
+                                 forMainFrameOnly: false)
+        config.userContentController.addUserScript(mimic)
 
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.navigationDelegate = context.coordinator

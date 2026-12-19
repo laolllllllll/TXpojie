@@ -7,6 +7,7 @@ struct ContentView: View {
     @State private var detectedURL: URL?
     @State private var showPlayer = false
     @State private var playerItem: AVPlayerItem?
+    @State private var showSafari = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -21,6 +22,20 @@ struct ContentView: View {
             }
             .padding(.top, 60)
             .padding(.leading, 8)
+
+            // 兜底：真正的 Safari 进程打开当前页（和 WebClip 同一引擎）
+            Button("Safari 打开") {
+                showSafari = true
+            }
+            .font(.system(size: 12, weight: .bold))
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.orange)
+            .foregroundColor(.black)
+            .cornerRadius(8)
+            .padding(.top, 64)
+            .padding(.trailing, 10)
+            .frame(maxWidth: .infinity, alignment: .trailing)
 
             // 调试日志浮层（确认白屏原因后删掉）
             VStack(alignment: .leading, spacing: 2) {
@@ -57,6 +72,10 @@ struct ContentView: View {
         }
         .fullScreenCover(isPresented: $showPlayer) {
             PlayerView(item: playerItem)
+                .ignoresSafeArea()
+        }
+        .fullScreenCover(isPresented: $showSafari) {
+            SafariView(url: model.webView?.url ?? WebModel.entryURL)
                 .ignoresSafeArea()
         }
     }

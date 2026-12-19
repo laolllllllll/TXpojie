@@ -122,6 +122,23 @@ enum VideoExtractor {
     })();
     """
 
+    /// documentStart 注入：伪装成 iOS PWA(WebClip) standalone 模式
+    static let mimicScript = """
+    (function(){
+      try { Object.defineProperty(navigator, 'standalone', { get: function(){ return true; }, configurable: true }); } catch(e) {}
+      try { Object.defineProperty(Navigator.prototype, 'standalone', { get: function(){ return true; }, configurable: true }); } catch(e) {}
+      try {
+        var mm = window.matchMedia;
+        window.matchMedia = function(q){
+          if (q && q.indexOf('display-mode: standalone') >= 0) {
+            return { matches: true, media: q, addListener: function(){}, removeListener: function(){}, addEventListener: function(){}, removeEventListener: function(){} };
+          }
+          return mm.call(window, q);
+        };
+      } catch(e) {}
+    })();
+    """
+
     /// documentStart 注入：劫持 hls.js 的 loadSource，记录 m3u8 地址
     static let hookScript = """
     (function(){
