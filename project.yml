@@ -16,6 +16,9 @@ targets:
           - build
           - DerivedData
           - "*.ipa"
+          - project.yml
+          - Info.plist
+          - .gitignore
     info:
       path: Info.plist
     settings:
@@ -30,6 +33,7 @@ targets:
         CODE_SIGN_STYLE: Manual
         CODE_SIGNING_ALLOWED: "NO"
         CODE_SIGNING_REQUIRED: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
 schemes:
   TXpojie:
     build:
