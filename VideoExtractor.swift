@@ -1,7 +1,7 @@
 import Foundation
 
 enum VideoExtractor {
-    /// documentStart 注入：捕获 JS 报错与控制台，post 回 Swift（调试用）
+    /// documentStart 注入：捕获 JS 报错、loader 生命周期、fetch/XHR 失败（调试用）
     static let debugScript = """
     (function(){
       function post(msg){ try { window.webkit.messageHandlers.debug.postMessage(String(msg)); } catch(e){} }
@@ -16,6 +16,49 @@ enum VideoExtractor {
       console.log = function(){ post('[log] ' + Array.prototype.slice.call(arguments).join(' ')); oc.apply(console, arguments); };
       console.error = function(){ post('[err] ' + Array.prototype.slice.call(arguments).join(' ')); oe.apply(console, arguments); };
       console.warn = function(){ post('[warn] ' + Array.prototype.slice.call(arguments).join(' ')); ow.apply(console, arguments); };
+
+      // 追踪 flutter loader 的 load() 结果
+      var loaderTimer = setInterval(function(){
+        try {
+          if (window._flutter && window._flutter.loader && window._flutter.loader.load && !window._flutter.loader.load.__logged) {
+            var origLoad = window._flutter.loader.load;
+            window._flutter.loader.load = function(opts){
+              post('[loader] load() called');
+              var p = origLoad.call(this, opts);
+              if (p && p.then) {
+                p.then(function(){ post('[loader] load() resolved'); }, function(e){ post('[loader] load() rejected: ' + (e && e.message ? e.message : e)); });
+              }
+              return p;
+            };
+            window._flutter.loader.load.__logged = true;
+            clearInterval(loaderTimer);
+          }
+        } catch(e){}
+      }, 20);
+
+      // fetch 失败
+      try {
+        var of = window.fetch;
+        window.fetch = function(){
+          var args = arguments;
+          return of.apply(this, args).then(function(r){
+            if (!r.ok) post('[fetch] ' + r.status + ' ' + (r.url || ''));
+            return r;
+          }, function(e){ post('[fetch-err] ' + (e && e.message ? e.message : e) + ' ' + (args[0] || '')); throw e; });
+        };
+      } catch(e){}
+
+      // xhr 失败
+      try {
+        var oo = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function(){
+          var u = arguments[1];
+          this.addEventListener('load', function(){ if (this.status >= 400) post('[xhr] ' + this.status + ' ' + u); });
+          this.addEventListener('error', function(){ post('[xhr-err] ' + u); });
+          return oo.apply(this, arguments);
+        };
+      } catch(e){}
+
       post('[boot] injected, ready=' + document.readyState);
     })();
     """

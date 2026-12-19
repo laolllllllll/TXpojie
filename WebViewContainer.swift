@@ -11,16 +11,12 @@ struct WebViewContainer: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
 
-        // 注入脚本：调试日志 + 干掉 serviceWorker（治白屏）+ 强制 HTML 渲染器 + hls 劫持
+        // 注入脚本：调试日志 + 强制 HTML 渲染器 + hls 劫持（swKill 已撤，见 debug 日志）
         config.userContentController.add(context.coordinator, name: "debug")
         let dbg = WKUserScript(source: VideoExtractor.debugScript,
                                injectionTime: .atDocumentStart,
                                forMainFrameOnly: false)
         config.userContentController.addUserScript(dbg)
-        let swKill = WKUserScript(source: VideoExtractor.serviceWorkerKillScript,
-                                  injectionTime: .atDocumentStart,
-                                  forMainFrameOnly: false)
-        config.userContentController.addUserScript(swKill)
         let hook = WKUserScript(source: VideoExtractor.hookScript,
                                 injectionTime: .atDocumentStart,
                                 forMainFrameOnly: false)
