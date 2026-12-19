@@ -11,7 +11,12 @@ struct WebViewContainer: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
 
-        // 注入脚本：干掉 serviceWorker（治白屏）+ 强制 HTML 渲染器 + hls 劫持
+        // 注入脚本：调试日志 + 干掉 serviceWorker（治白屏）+ 强制 HTML 渲染器 + hls 劫持
+        config.userContentController.add(context.coordinator, name: "debug")
+        let dbg = WKUserScript(source: VideoExtractor.debugScript,
+                               injectionTime: .atDocumentStart,
+                               forMainFrameOnly: false)
+        config.userContentController.addUserScript(dbg)
         let swKill = WKUserScript(source: VideoExtractor.serviceWorkerKillScript,
                                   injectionTime: .atDocumentStart,
                                   forMainFrameOnly: false)
@@ -37,15 +42,35 @@ struct WebViewContainer: UIViewRepresentable {
 
     func updateUIView(_ wv: WKWebView, context: Context) {}
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         let parent: WebViewContainer
         var retryCount = 0
         init(_ p: WebViewContainer) { parent = p }
 
+        func userContentController(_ userContentController: WKUserContentController,
+                                   didReceive message: WKScriptMessage) {
+            if message.name == "debug", let body = message.body as? String {
+                parent.model.appendLog(body)
+            }
+        }
+
         func webView(_ webView: WKWebView,
                      decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+            parent.model.appendLog("[nav] " + (navigationAction.request.url?.absoluteString ?? "?"))
             decisionHandler(.allow)
+        }
+
+        func webView(_ webView: WKWebView,
+                     didFailProvisionalNavigation navigation: WKNavigation?,
+                     withError error: Error) {
+            parent.model.appendLog("[nav-fail] " + error.localizedDescription)
+        }
+
+        func webView(_ webView: WKWebView,
+                     didFail navigation: WKNavigation?,
+                     withError error: Error) {
+            parent.model.appendLog("[didfail] " + error.localizedDescription)
         }
 
         func webView(_ webView: WKWebView,
@@ -61,10 +86,12 @@ struct WebViewContainer: UIViewRepresentable {
 
         // 白屏检测：加载完成后 6 秒查一次，Flutter 没渲染出来就重载，最多 3 次
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation?) {
+            parent.model.appendLog("[didFinish] " + (webView.url?.absoluteString ?? "?"))
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
                 let js = "document.querySelector('flutter-view, flt-glass-pane, video') !== null || document.body.innerText.trim().length > 2"
                 webView.evaluateJavaScript(js) { result, _ in
                     let rendered = (result as? Bool) ?? true
+                    self.parent.model.appendLog("[render-check] " + String(rendered))
                     if !rendered && self.retryCount < 3 {
                         self.retryCount += 1
                         webView.reload()

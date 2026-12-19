@@ -1,6 +1,25 @@
 import Foundation
 
 enum VideoExtractor {
+    /// documentStart 注入：捕获 JS 报错与控制台，post 回 Swift（调试用）
+    static let debugScript = """
+    (function(){
+      function post(msg){ try { window.webkit.messageHandlers.debug.postMessage(String(msg)); } catch(e){} }
+      window.addEventListener('error', function(e){
+        post('[error] ' + e.message + ' @ ' + (e.filename||'') + ':' + (e.lineno||0));
+      });
+      window.addEventListener('unhandledrejection', function(e){
+        var r = e.reason;
+        post('[reject] ' + (r && r.message ? r.message : String(r)));
+      });
+      var oc = console.log, oe = console.error, ow = console.warn;
+      console.log = function(){ post('[log] ' + Array.prototype.slice.call(arguments).join(' ')); oc.apply(console, arguments); };
+      console.error = function(){ post('[err] ' + Array.prototype.slice.call(arguments).join(' ')); oe.apply(console, arguments); };
+      console.warn = function(){ post('[warn] ' + Array.prototype.slice.call(arguments).join(' ')); ow.apply(console, arguments); };
+      post('[boot] injected, ready=' + document.readyState);
+    })();
+    """
+
     /// documentStart 注入：干掉 serviceWorker，逼 Flutter 直接加载 main.dart.js（WKWebView 的 SW ready 不触发导致白屏）
     static let serviceWorkerKillScript = """
     (function(){
