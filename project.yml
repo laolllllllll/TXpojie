@@ -10,6 +10,12 @@ targets:
     platform: iOS
     sources:
       - path: .
+        excludes:
+          - .git
+          - .github
+          - build
+          - DerivedData
+          - "*.ipa"
     info:
       path: Info.plist
     settings:
